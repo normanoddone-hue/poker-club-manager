@@ -321,10 +321,11 @@ td:first-child,.money-pos,.money-neg{white-space:nowrap}
   .toast{left:1rem;right:1rem;bottom:calc(84px + env(safe-area-inset-bottom));z-index:999}
   .page-header{flex-wrap:wrap;gap:.8rem}
   .home-mesa{flex-basis:100%}
-  .mesa{height:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px;background:var(--felt-light);border:11px solid var(--wood);border-radius:44px}
-  .pano{position:static;grid-column:1/-1;border:0;background:none;padding:.3rem 0 .5rem;border-radius:0}
-  .pano-m{font-size:1.85rem}
-  .seat{position:static;transform:none;width:auto;box-shadow:none;padding:.6rem .55rem}
+  .mesa{--sw:88px;--sh:80px;height:calc(var(--lados,2)*108px + 152px);max-width:460px;margin:1rem auto 0}
+  .pano{inset:calc(var(--sh)/2) 24px;border-width:16px;border-radius:999px;padding:0 48px;font-size:.92rem;line-height:1.35}
+  .seat{left:calc(var(--sw)/2 + (100% - var(--sw))*var(--mx)/100);top:calc(var(--sh)/2 + (100% - var(--sh))*var(--my)/100);width:var(--sw);height:var(--sh);flex-direction:column;justify-content:center;gap:.15rem;padding:.2rem .1rem;text-align:center;border-radius:10px}
+  .seat>img,.seat>div{width:34px!important;height:34px!important}
+  .seat-t{width:100%}.seat-n{font-size:.82rem;line-height:1.15}.seat-m{font-size:.86rem;line-height:1.15}
   .wide{display:none}
   .home-table{padding:1.1rem 1rem .8rem}
   .home-top,.home-bottom{gap:1.5rem}.home-bottom{margin-top:1.8rem}
@@ -364,7 +365,7 @@ b,strong{font-weight:600}
 .home-pagos .h2+.soft{margin-top:.25rem}
 .btn{font-weight:500}.btn-red,.btn-gold,.btn-paper{font-weight:600}
 th{font-weight:500}
-@media (max-width:860px){.pano-m{font-size:1.8rem}.player-card>div:last-child{gap:1.1rem!important}.player-card>div:last-child>div:nth-child(3){display:none}}
+@media (max-width:860px){.pano-m{font-size:clamp(1.15rem,6vw,1.75rem)}.player-card>div:last-child{gap:1.1rem!important}.player-card>div:last-child>div:nth-child(3){display:none}}
 @media (min-width:861px){.dup-nueva{display:none}.player-card{padding:1.2rem .6rem}.player-card>div:last-child{gap:.7rem!important}}
 @media (max-width:860px){.dup-nueva{order:-1;flex:1 1 100%}}
 .h1-sub{margin-top:.35rem;color:var(--on-felt-soft);font-size:1.12rem;text-wrap:balance}
@@ -1860,6 +1861,12 @@ function seatPositions(n){
   xs(bot).reverse().forEach(x=>pos.push({x,y:100})); pos.push({x:9,y:50});
   return pos;
 }
+// En el celular la mesa va parada: uno en cada cabecera y el resto a los costados, en el mismo sentido
+function seatPositionsCel(n){
+  if(n===1) return [{x:50,y:0}];
+  const der=Math.ceil((n-2)/2), izq=n-2-der, ys=k=>k<1?[]:k===1?[50]:Array.from({length:k},(_,i)=>23+54*i/(k-1));
+  return [{x:50,y:0},...ys(der).map(y=>({x:100,y})),{x:50,y:100},...ys(izq).reverse().map(y=>({x:0,y}))];
+}
 function renderHomeTop(){
   const h=homeT(), el=document.getElementById('home-top');
   const s=[...state.sessions].filter(x=>x.fecha).sort((a,b)=>b.fecha.localeCompare(a.fecha)||String(b.createdAt||'').localeCompare(String(a.createdAt||'')))[0];
@@ -1876,14 +1883,14 @@ function renderHomeTop(){
   const dia=d.toLocaleDateString(t('date_locale'),{weekday:'long'}), fecha=d.toLocaleDateString(t('date_locale'),{day:'numeric',month:'long'});
   const cuando=getLang()==='en'?`${dia}, ${fecha}`:`${dia} ${fecha}`;
   const nom=(s.descripcion||'').trim(), lug=(s.lugar||'').trim(), sesion=[nom,lug.toLowerCase()===nom.toLowerCase()?'':lug].filter(Boolean).map(esc).join(', ');
-  const total=rows.reduce((a,r)=>a+Math.max(0,r.monto),0), dif=rows.reduce((a,r)=>a+r.monto,0), pagos=calcPagos(rows), pos=seatPositions(rows.length);
-  const seats=rows.map((r,i)=>`<button type="button" class="seat" data-id="${esc(r.id)}" style="--x:${pos[i].x}%;--y:${pos[i].y}" onclick="showPlayerDetail('${esc(r.id)}')">${avatarHtml(r.p,34)}<span class="seat-t"><span class="seat-n">${esc(r.alias)}</span><span class="seat-m ${r.monto>0?'win':r.monto<0?'loss':''}">${abierta?'':sign(r.monto)}</span></span></button>`).join('');
+  const total=rows.reduce((a,r)=>a+Math.max(0,r.monto),0), dif=rows.reduce((a,r)=>a+r.monto,0), pagos=calcPagos(rows), pos=seatPositions(rows.length), cel=seatPositionsCel(rows.length), lados=Math.max(2,Math.ceil((rows.length-2)/2));
+  const seats=rows.map((r,i)=>`<button type="button" class="seat" data-id="${esc(r.id)}" style="--x:${pos[i].x}%;--y:${pos[i].y};--mx:${cel[i].x};--my:${cel[i].y}" onclick="showPlayerDetail('${esc(r.id)}')">${avatarHtml(r.p,34)}<span class="seat-t"><span class="seat-n">${esc(r.alias)}</span><span class="seat-m ${r.monto>0?'win':r.monto<0?'loss':''}">${abierta?'':sign(r.monto)}</span></span></button>`).join('');
   const centro=abierta?`<div class="pano-s">${h.jug(rows.length)}</div><p>${h.sincierre}</p><button class="btn btn-red" onclick="openModal('modal-cierre')">${h.cerrar}</button>`
     :`<div class="pano-s">${h.jug(rows.length)}</div><div class="pano-m">${money(total)}</div><div class="pano-s">${h.cambio}</div>`;
   const lista=abierta?'':`<h2 class="h2">${h.pagos}</h2>`+(pagos.length?`<p class="soft">${h.transf(pagos.length)}</p>`:`<p class="soft">${h.nadie}</p>`)
     +(Math.abs(dif)>0.5?`<p class="aviso">${h.desc(money(dif))}</p>`:'')
     +`<ul class="pagos">${pagos.map(x=>`<li><button type="button" data-de="${esc(x.deId)}" data-a="${esc(x.aId)}" onclick="verPago(this)"><span>${esc(x.from)} ${h.a} <b>${esc(x.to)}</b></span><b>${money(x.monto)}</b></button></li>`).join('')}</ul>`+(pagos.length?`<p class="soft pista">${h.tocar}</p>`:'');
-  const html=`<section class="home-mesa"><h1 class="h1">${abierta?h.abierta(cuando):h.titulo(cuando)}</h1>${sesion?`<p class="h1-sub">${sesion}</p>`:''}<div class="mesa"><div class="pano">${centro}</div>${seats}</div></section>
+  const html=`<section class="home-mesa"><h1 class="h1">${abierta?h.abierta(cuando):h.titulo(cuando)}</h1>${sesion?`<p class="h1-sub">${sesion}</p>`:''}<div class="mesa" style="--lados:${lados}"><div class="pano">${centro}</div>${seats}</div></section>
   <section class="home-pagos">${lista}<div class="home-acts">
     ${abierta?'':`<button class="btn btn-paper" onclick="sendWhatsAppResumen('${esc(s.id)}')">${h.wa}</button>`}
     <button class="btn btn-line" onclick="showSessionDetail('${esc(s.id)}')">${h.ver}</button>
