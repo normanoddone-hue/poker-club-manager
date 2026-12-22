@@ -3496,122 +3496,168 @@ function enviarConvocatoria(){
 }
 
 // ========== PDF / IMPRIMIR ==========
-function imprimirReporte(sid){
-  const s = state.sessions.find(x=>x.id===sid); if(!s) return;
-  const compras = state.recompras.filter(r=>r.sessionId===sid);
-  const resultados = [...s.players].sort((a,b)=>(Number(b.monto)||0)-(Number(a.monto)||0));
-  const rankingGlobal = [...state.players].map(p=>({p,s:getPlayerStats(p.id)})).sort((a,b)=>b.s.balance-a.s.balance);
-  const fecha = s.fecha ? new Date(s.fecha+'T12:00:00').toLocaleDateString('es-PY',{weekday:'long',day:'numeric',month:'long',year:'numeric'}) : s.fecha;
-  const clubName = state.config.name || 'Poker Club';
-  const totalCompras = compras.reduce((a,r)=>a+recompraTotal(r),0);
-
-  // Use session's own currency for all session amounts
-  const sCi = getSessionCurrInfo(sid);
-  const fmtS  = n => sCi.symbol+' '+Math.abs(n).toLocaleString(sCi.locale,{minimumFractionDigits:sCi.decimals,maximumFractionDigits:sCi.decimals});
-  const fmtSS = n => (n>=0?'+':'-')+sCi.symbol+' '+Math.abs(n).toLocaleString(sCi.locale,{minimumFractionDigits:sCi.decimals,maximumFractionDigits:sCi.decimals});
-
-  const rowsResultados = resultados.map((sp,i)=>{
-    const monto=Number(sp.monto)||0;
-    const comp=compras.filter(r=>r.playerId===sp.id).reduce((a,r)=>a+recompraTotal(r),0);
-    const devuelto=comp+monto;
-    const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':'';
-    const montoColor=monto>0?'#16a34a':monto<0?'#dc2626':'#6b7280';
-    return `<tr>
-      <td style="padding:10px 12px;border-bottom:1px solid #f1f5f9;font-weight:600;">${medal} ${sp.nombre}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #f1f5f9;text-align:right;color:#dc2626;">${comp>0?fmtS(comp):'—'}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #f1f5f9;text-align:right;color:#16a34a;">${comp>0?fmtS(devuelto):'—'}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #f1f5f9;text-align:right;color:${montoColor};font-weight:700;">${fmtSS(monto)}</td>
-    </tr>`;
-  }).join('');
-
-  const rowsRanking = rankingGlobal.map(({p,s:ps},i)=>{
-    const color=ps.balance>0?'#16a34a':ps.balance<0?'#dc2626':'#6b7280';
-    return `<tr>
-      <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9;">${i+1}</td>
-      <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9;font-weight:600;">${p.alias}</td>
-      <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9;">${p.nombre} ${p.apellido}</td>
-      <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9;text-align:right;color:${color};font-weight:700;">${fmtSigned(ps.balance)}</td>
-      <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9;text-align:center;">${ps.sessions}</td>
-      <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9;text-align:center;">${ps.winRate}%</td>
-    </tr>`;
-  }).join('');
-
-  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
-  <title>Reporte — ${s.descripcion}</title>
-  <style>
-    *{box-sizing:border-box;margin:0;padding:0;}
-    body{font-family:'Segoe UI',Arial,sans-serif;color:#1e293b;background:#fff;padding:0;}
-    @page{margin:20mm 18mm;}
-    @media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact;}}
-    .header{background:linear-gradient(135deg,#0f172a 0%,#1e293b 60%,#1a3a2a 100%);color:#fff;padding:32px 36px;margin-bottom:0;}
-    .header-top{display:flex;justify-content:space-between;align-items:flex-start;}
-    .club-name{font-size:11px;letter-spacing:4px;text-transform:uppercase;color:#c9a84c;margin-bottom:6px;}
-    .doc-title{font-size:26px;font-weight:800;letter-spacing:-0.5px;}
-    .doc-meta{font-size:12px;color:#94a3b8;margin-top:4px;}
-    .badge{background:#c9a84c;color:#000;padding:4px 12px;border-radius:20px;font-size:11px;font-weight:700;letter-spacing:1px;}
-    .meta-bar{background:#f8fafc;border-bottom:3px solid #c9a84c;padding:14px 36px;display:flex;gap:32px;font-size:12px;color:#475569;}
-    .meta-item strong{color:#1e293b;display:block;font-size:13px;}
-    .body{padding:28px 36px;}
-    .section-head{font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#c9a84c;margin:24px 0 10px;padding-bottom:6px;border-bottom:1px solid #e2e8f0;}
-    table{width:100%;border-collapse:collapse;font-size:13px;}
-    thead tr{background:#f8fafc;}
-    thead th{padding:10px 12px;text-align:left;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#64748b;border-bottom:2px solid #e2e8f0;}
-    thead th:last-child,thead th:nth-child(2),thead th:nth-child(3),thead th:nth-child(4){text-align:right;}
-    .summary-row{background:#f0fdf4;font-weight:700;}
-    .summary-row td{padding:10px 12px;color:#15803d;border-top:2px solid #bbf7d0;}
-    .totals-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:8px;}
-    .total-card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;}
-    .total-label{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:#94a3b8;margin-bottom:4px;}
-    .total-value{font-size:20px;font-weight:800;color:#1e293b;}
-    .total-value.pos{color:#16a34a;} .total-value.neg{color:#dc2626;} .total-value.gold{color:#b45309;}
-    .footer{margin-top:32px;padding-top:16px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;}
-    .no-print{background:#1e293b;color:#fff;border:none;padding:10px 24px;border-radius:6px;font-size:14px;cursor:pointer;margin:16px;font-weight:600;}
-    @media print{.no-print{display:none;}}
-  </style></head><body>
-  <div style="text-align:right;padding:8px 8px 0;"><button class="no-print" onclick="window.print()">🖨 Imprimir / Guardar PDF</button></div>
-  <div class="header">
-    <div class="header-top">
-      <div>
-        <div class="club-name">♠ ${clubName}</div>
-        <div class="doc-title">${s.descripcion}</div>
-        <div class="doc-meta">${fecha}</div>
-      </div>
-      <div class="badge">REPORTE OFICIAL</div>
-    </div>
-  </div>
-  <div class="meta-bar">
-    ${s.lugar?`<div class="meta-item"><strong>📍 ${s.lugar}</strong>Lugar</div>`:''}
-    ${s.duracion?`<div class="meta-item"><strong>⏱ ${s.duracion} horas</strong>Duración</div>`:''}
-    <div class="meta-item"><strong>${s.players.length} jugadores</strong>Participantes</div>
-    <div class="meta-item"><strong>${compras.length} compras</strong>Total compras</div>
-    ${totalCompras>0?`<div class="meta-item"><strong>${fmtS(totalCompras)}</strong>Monto compras</div>`:''}
-  </div>
-  <div class="body">
-    <div class="section-head">Resultados de la sesión</div>
-    <table>
-      <thead><tr><th>Jugador</th><th>Compras</th><th>Devuelto</th><th>Resultado</th></tr></thead>
-      <tbody>${rowsResultados}</tbody>
-    </table>
-    <div class="totals-grid" style="margin-top:16px;">
-      <div class="total-card"><div class="total-label">Ganadores</div><div class="total-value pos">${resultados.filter(p=>Number(p.monto)>0).length}</div></div>
-      <div class="total-card"><div class="total-label">Perdedores</div><div class="total-value neg">${resultados.filter(p=>Number(p.monto)<0).length}</div></div>
-      <div class="total-card"><div class="total-label">Total compras</div><div class="total-value gold">${fmtS(totalCompras)}</div></div>
-    </div>
-    <div class="section-head" style="margin-top:28px;">Ranking general del club</div>
-    <table>
-      <thead><tr><th>#</th><th>Alias</th><th>Jugador</th><th>Balance total</th><th style="text-align:center;">Sesiones</th><th style="text-align:center;">Win Rate</th></tr></thead>
-      <tbody>${rowsRanking}</tbody>
-    </table>
-    <div class="footer">
-      <span>Generado por ${clubName} · Poker Club Manager</span>
-      <span>${new Date().toLocaleDateString('es-PY',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}</span>
-    </div>
-  </div>
-  </body></html>`;
-
-  const w = window.open('','_blank','width=900,height=700');
-  w.document.write(html);
+// ========== REPORTES ==========
+const REP_LOGO='<svg width="38" height="42" viewBox="-90 -156 180 200" fill="none" stroke="currentColor" stroke-width="7" stroke-linejoin="round" aria-hidden="true"><path d="M0 -152V-88M-65 -30 0 -88 65 -30V40H-65ZM-65 -8-75 -26-87 -8V40H-65M65 -8 75 -26 87 -8V40H65"/><path d="M-18 40V2Q-18 -18 0 -28Q18 -18 18 2V40Z" fill="currentColor"/></svg>';
+const REP_CSS=`
+:root{--fondo:#0E4636;--panel:#0A3126;--texto:#fff;--suave:#C6DBD2;--linea:#2C6050;--pano:#18664E;--madera:#43281A;--gana:#86E3B6;--pierde:#FFA3A3;--barra:#07261D}
+.claro{--fondo:#fff;--panel:#F1F6F3;--texto:#14211C;--suave:#43554D;--linea:#C3D2CB;--pano:#DCEBE3;--madera:#6B4630;--gana:#0B6B46;--pierde:#B3202C}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--fondo);-webkit-text-size-adjust:100%}
+body{font:400 15px/1.5 'Fira Sans',Arial,sans-serif;color:var(--texto);background:var(--fondo);font-variant-numeric:lining-nums tabular-nums;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.barra{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;padding:10px 16px;background:#07261D}
+.barra button{font:600 15px 'Fira Sans',Arial,sans-serif;min-height:44px;padding:8px 18px;border-radius:6px;border:1.5px solid #8FB8A8;background:none;color:#fff;cursor:pointer}
+.barra button.ppal{background:#C0242C;border-color:#C0242C}
+.barra button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.tapiz{position:fixed;inset:0 0 -4px;z-index:-1;background:var(--fondo)}
+.hoja{width:100%;border-collapse:collapse;table-layout:fixed}.hoja>*>tr>td{padding:0}
+.orilla{height:28px}
+.cont{max-width:800px;margin:0 auto;padding:0 40px}
+.marca{display:flex;align-items:center;gap:12px;font-size:15px;color:var(--suave)}
+.marca svg{color:var(--texto);flex:none}.marca b{display:block;color:var(--texto);font:600 19px/1.1 'Zilla Slab',Georgia,serif}
+h1{font:600 36px/1.12 'Zilla Slab',Georgia,serif;margin:22px 0 6px;text-wrap:balance;letter-spacing:-.01em}
+.bajada{font-size:16.5px;color:var(--suave);text-wrap:pretty}
+h2{font:600 22px/1.2 'Zilla Slab',Georgia,serif;margin:30px 0 10px;break-after:avoid}
+h3{font-size:15px;font-weight:600;margin:12px 0 4px;break-after:avoid}
+table.t{width:100%;border-collapse:collapse}
+.t th{font-weight:500;color:var(--suave);text-align:left;padding:6px 10px 6px 0;font-size:14px;vertical-align:bottom}
+.t td{padding:7px 10px 7px 0;border-top:1px solid var(--linea);vertical-align:middle}
+.t tr{break-inside:avoid}.t .n{text-align:right;white-space:nowrap}.t th:last-child,.t td:last-child{padding-right:0}
+.t tr.total td{border-top:2px solid var(--texto);font-weight:600}
+.quien{display:flex;align-items:center;gap:9px;font-weight:600}
+.cara{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none;display:grid;place-items:center;font-size:11px;font-weight:600;background:var(--pano);color:var(--texto)}
+.g{color:var(--gana)}.p{color:var(--pierde)}.g,.p{font-weight:600}.s{color:var(--suave)}
+.mesa{position:relative;height:340px;margin:22px 0 6px;break-inside:avoid}
+.pano{position:absolute;inset:30px 7%;border:15px solid var(--madera);border-radius:200px;background:var(--pano);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.pano b{font-size:34px;font-weight:600;line-height:1.15}
+.silla{position:absolute;left:calc(var(--x)*1%);top:calc(30px + (100% - 60px)*var(--y)/100);transform:translate(-50%,-50%);width:136px;display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--linea);border-radius:8px;padding:7px 8px;line-height:1.2}
+.silla .cara{width:32px;height:32px}.silla span{min-width:0}.silla i{font-style:normal;display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.silla em{font-style:normal;font-size:14.5px}
+.aviso{background:var(--panel);border:1.5px solid var(--pierde);border-radius:6px;padding:10px 14px;margin-top:12px;break-inside:avoid}
+.podio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:end;margin-top:24px;text-align:center;break-inside:avoid}
+.podio .cara{width:76px;height:76px;margin:0 auto 8px;font-size:24px;border:4px solid var(--madera)}
+.podio div:nth-child(2) .cara{width:104px;height:104px;font-size:32px}
+.escalon{background:var(--panel);border-radius:8px 8px 0 0;padding:12px 6px 16px}.podio div:nth-child(1) .escalon{padding-bottom:34px}.podio div:nth-child(2) .escalon{padding-bottom:62px;background:var(--pano)}
+.escalon strong{display:block;font:600 21px/1.2 'Zilla Slab',Georgia,serif}
+.eje{display:grid;grid-template-columns:1fr 1fr;height:12px;min-width:150px}.eje span{display:flex;height:100%}.eje span:first-child{justify-content:flex-end;border-right:1.5px solid var(--suave)}.eje u{display:block;height:100%}.eje .up{background:var(--gana)}.eje .dn{background:var(--pierde)}
+.indice{columns:2;column-gap:40px;margin:8px 0 0;padding-left:26px}.indice li{padding:3px 0;break-inside:avoid}.indice a{color:inherit;text-decoration:none}
+.sec ol,.sec ul{margin:4px 0 10px 22px}.sec li{padding:2px 0}.sec p{margin-bottom:8px;max-width:68ch}.sec table{margin:6px 0 12px}
+.ojo{background:var(--panel);border-radius:6px;padding:9px 14px;margin:8px 0 12px;break-inside:avoid}
+.pie{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 20px;margin-top:30px;padding-top:12px;border-top:1px solid var(--linea);font-size:13px;color:var(--suave)}
+.junto,.sec table{break-inside:avoid}
+h1,h2,.marca b,.escalon strong{font-variant-numeric:lining-nums}
+@page{size:A4;margin:0}
+@media print{.barra{display:none}body{font-size:13.5px}.cont{padding:0 46px;max-width:none}.t td{padding-top:5px;padding-bottom:5px}.fina td,.sec .t td{padding-top:3px;padding-bottom:3px}.mesa{height:300px}h2{margin-top:22px}.sec h2{margin-top:18px}.orilla{height:34px}.sec li{padding:1px 0}.sec p{margin-bottom:6px}.ojo{padding:7px 12px;margin:6px 0 8px}}
+@media screen and (max-width:640px){
+.cont{padding:0 18px}h1{font-size:29px}.desliza{overflow-x:auto}.indice{columns:1}
+.mesa{height:calc(var(--lados)*100px + 140px);max-width:440px;margin-inline:auto}.pano{inset:36px 22px;border-radius:999px;font-size:13.5px}.pano b{font-size:23px}
+.silla{left:calc(44px + (100% - 88px)*var(--mx)/100);top:calc(37px + (100% - 74px)*var(--my)/100);width:88px;flex-direction:column;gap:2px;text-align:center;padding:5px 2px}.silla .cara{width:28px;height:28px}.silla i,.silla em{font-size:13px}
+.podio{gap:8px}.podio .cara{width:58px;height:58px}.podio div:nth-child(2) .cara{width:78px;height:78px}.solo-ancho{display:none}
+}`;
+function repCara(p){
+  const src=p&&(p.generatedAvatar||p.originalAvatar);
+  if(src) return `<img class="cara" src="${esc(src)}" alt="">`;
+  return `<span class="cara">${esc((((p&&p.nombre)||'?')[0]+(((p&&p.apellido)||'')[0]||'')).toUpperCase())}</span>`;
+}
+function repFecha(f){ const x=new Date(f+'T12:00:00').toLocaleDateString('es-PY',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(',',''); return x[0].toUpperCase()+x.slice(1); }
+function repClub(){ return state.config.name||'La Catedral del Poker'; }
+function repAbrir(titulo,cuerpo){
+  const w=window.open('','_blank');
+  if(!w){ showToast('El navegador bloqueó la ventana del reporte. Permití las ventanas emergentes y probá de nuevo.'); return; }
+  const hoy=new Date().toLocaleDateString('es-PY',{day:'numeric',month:'long',year:'numeric'});
+  w.document.open();
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titulo)}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&family=Zilla+Slab:wght@600&display=swap"><style>${REP_CSS}</style></head><body><div class="tapiz"></div>
+<div class="barra"><button class="ppal" onclick="document.documentElement.classList.remove('claro');setTimeout(()=>print(),80)">Guardar como PDF</button><button onclick="document.documentElement.classList.add('claro');setTimeout(()=>print(),80)">Imprimir en papel (fondo blanco)</button></div>
+<table class="hoja" role="presentation"><thead><tr><td><div class="orilla"></div></td></tr></thead><tfoot><tr><td><div class="orilla"></div></td></tr></tfoot><tbody><tr><td><main class="cont">
+<div class="marca">${REP_LOGO}<span><b>La Catedral del Poker</b>${esc(repClub())}</span></div>
+${cuerpo}
+<div class="pie"><span>${esc(repClub())}</span><span>Generado el ${hoy}</span></div>
+</main></td></tr></tbody></table></body></html>`);
   w.document.close();
+}
+
+function imprimirReporte(sid){
+  const s=state.sessions.find(x=>x.id===sid); if(!s) return;
+  const ci=getSessionCurrInfo(sid);
+  const num=n=>Math.abs(n).toLocaleString(ci.locale,{minimumFractionDigits:ci.decimals,maximumFractionDigits:ci.decimals});
+  const plata=n=>ci.symbol+' '+num(n), signo=n=>n>0?'+'+num(n):n<0?'−'+num(n):'0', cl=n=>n>0?'g':n<0?'p':'';
+  const compras=state.recompras.filter(r=>r.sessionId===sid);
+  const filas=s.players.map(x=>{ const p=state.players.find(q=>q.id===x.id); return {id:x.id,p,alias:(p&&p.alias)||x.nombre||'?',monto:Number(x.monto)||0,comp:compras.filter(r=>r.playerId===x.id).reduce((a,r)=>a+recompraTotal(r),0)}; }).sort((a,b)=>b.monto-a.monto);
+  const total=filas.reduce((a,r)=>a+Math.max(0,r.monto),0), dif=filas.reduce((a,r)=>a+r.monto,0), tc=filas.reduce((a,r)=>a+r.comp,0);
+  const abierta=filas.every(r=>!r.monto), pagos=calcPagos(filas), pos=seatPositions(filas.length), cel=seatPositionsCel(filas.length), lados=Math.max(2,Math.ceil((filas.length-2)/2));
+  const jug=`${filas.length} jugador${filas.length!==1?'es':''}`, dur=Number(s.duracion)||0;
+  const datos=[s.fecha?repFecha(s.fecha):'',(s.lugar||'').trim()].filter(Boolean).map(esc).join(', ');
+  const general=state.players.map(p=>({p,s:getPlayerStats(p.id)})).filter(x=>x.s.sessions>0).sort((a,b)=>b.s.balance-a.s.balance);
+  repAbrir(`${s.descripcion||'Sesión'} ${s.fecha||''}`,`
+<h1>${esc(s.descripcion||'Sesión de poker')}</h1>
+<p class="bajada">${datos}${dur?`. ${dur} hora${dur!==1?'s':''} de juego`:''}</p>
+<div class="mesa" style="--lados:${lados}"><div class="pano">${abierta?`<span>${jug}</span><b style="font-size:20px">Resultados sin cargar</b>`:`<span>${jug}</span><b>${plata(total)}</b><span>cambiaron de manos</span>`}</div>
+${filas.map((r,i)=>`<div class="silla" style="--x:${pos[i].x};--y:${pos[i].y};--mx:${cel[i].x};--my:${cel[i].y}">${repCara(r.p||{nombre:r.alias})}<span><i>${esc(r.alias)}</i>${abierta?'':`<em class="${cl(r.monto)}">${signo(r.monto)}</em>`}</span></div>`).join('')}</div>
+${abierta?'':`<h2>Quién le paga a quién</h2>
+${Math.abs(dif)>0.5?`<p class="aviso">Los resultados no cierran por ${plata(dif)}. Conviene revisar la sesión antes de pagar.</p>`:''}
+${pagos.length?`<table class="t"><thead><tr><th>Paga</th><th>Recibe</th><th class="n">Monto</th></tr></thead><tbody>${pagos.map(x=>`<tr><td>${esc(x.from)}</td><td><b>${esc(x.to)}</b></td><td class="n"><b>${plata(x.monto)}</b></td></tr>`).join('')}</tbody></table>`:'<p>Nadie le debe nada a nadie.</p>'}`}
+<section class="junto"><h2>Resultado de cada jugador</h2>
+<div class="desliza"><table class="t"><thead><tr><th>Jugador</th><th class="n">Compró</th><th class="n">Devolvió</th><th class="n">Resultado</th></tr></thead>
+<tbody>${filas.map(r=>`<tr><td><div class="quien">${repCara(r.p||{nombre:r.alias})}${esc(r.alias)}</div></td><td class="n">${r.comp?plata(r.comp):'—'}</td><td class="n">${r.comp?plata(r.comp+r.monto):'—'}</td><td class="n ${cl(r.monto)}">${signo(r.monto)}</td></tr>`).join('')}
+<tr class="total"><td>Total, ${compras.length} compra${compras.length!==1?'s':''}</td><td class="n">${plata(tc)}</td><td class="n">${plata(filas.reduce((a,r)=>a+(r.comp?r.comp+r.monto:0),0))}</td><td class="n">${signo(dif)}</td></tr></tbody></table></div></section>
+<h2>Así está la tabla general</h2>
+<div class="desliza"><table class="t"><thead><tr><th>N.º</th><th>Jugador</th><th class="n">Sesiones</th><th class="n">Ganadas</th><th class="n">Balance</th></tr></thead>
+<tbody>${general.map(({p,s:e},i)=>`<tr><td>${i+1}</td><td><div class="quien">${repCara(p)}${esc(p.alias||p.nombre)}</div></td><td class="n">${e.sessions}</td><td class="n">${e.winRate}%</td><td class="n ${cl(e.balance)}">${e.balance>0?'+':e.balance<0?'−':''}${fmt(e.balance)}</td></tr>`).join('')}</tbody></table></div>`);
+}
+
+function imprimirAnio(){
+  const year=document.getElementById('anio-year').value, d=calcAnioData(year);
+  if(!d){ showToast('Sin datos para este año'); return; }
+  const cl=n=>n>0?'g':n<0?'p':'', bal=n=>(n>0?'+':n<0?'−':'')+fmt(n), caj=n=>n.toLocaleString('es-PY',{maximumFractionDigits:1,useGrouping:true});
+  const ps=d.playerStats, max=Math.max(1,...ps.map(x=>Math.abs(x.balance))), alias=x=>esc(x.p.alias||x.p.nombre);
+  const top=[ps[1],ps[0],ps[2]], puesto=[2,1,3];
+  const noche=n=>n.sesion?`${esc(n.sesion.descripcion||'Sesión')}, ${fechaLinda(n.sesion.fecha)}`:'';
+  const pozo=s=>s.players.reduce((a,p)=>a+Math.max(0,Number(p.monto)||0),0);
+  const plataS=s=>{ const c=getSessionCurrInfo(s.id); return n=>c.symbol+' '+Math.abs(n).toLocaleString(c.locale,{minimumFractionDigits:c.decimals,maximumFractionDigits:c.decimals}); };
+  const premios=[
+    d.masVictorias&&d.masVictorias.wins>0?['Más noches ganadas',alias(d.masVictorias),`${d.masVictorias.wins} de ${d.masVictorias.sessCount}`]:null,
+    d.reyAllin&&d.reyAllin.cajasCompradas>0?['Mayor financiador',alias(d.reyAllin),`${caj(d.reyAllin.cajasCompradas)} cajas, ${fmt(d.reyAllin.montoCompras)}`]:null,
+    d.mayorNoche.jugador?['Mejor noche',esc(d.mayorNoche.jugador),`<span class="g">${bal(d.mayorNoche.monto)}</span><br><span class="s">${noche(d.mayorNoche)}</span>`]:null,
+    d.peorNoche.jugador?['Peor noche',esc(d.peorNoche.jugador),`<span class="p">${bal(d.peorNoche.monto)}</span><br><span class="s">${noche(d.peorNoche)}</span>`]:null,
+    d.manosCampeon&&Object.values(d.manosByPlayer).filter(m=>m.total===d.manosCampeon.data.total).length===1?['Más manos especiales',alias(d.manosCampeon),`${d.manosCampeon.data.total} de ${d.totalManosAnio.total}`]:null
+  ].filter(Boolean);
+  const sesiones=[...d.sesiones].sort((a,b)=>a.fecha.localeCompare(b.fecha));
+  repAbrir(`Resumen ${year} ${repClub()}`,`
+<h1>El año ${esc(year)} en la mesa</h1>
+<p class="bajada">${d.totalSesiones} sesiones, ${ps.length} jugadores y ${fmt(d.totalComprasMonto)} en compras (${caj(d.totalCajas)} cajas).</p>
+${ps.length>=3?`<div class="podio">${top.map((x,i)=>`<div>${repCara(x.p)}<div class="escalon"><strong>${puesto[i]}.º ${alias(x)}</strong><span class="${cl(x.balance)}">${bal(x.balance)}</span></div></div>`).join('')}</div>`:''}
+<h2>Tabla final</h2>
+<div class="desliza"><table class="t"><thead><tr><th>N.º</th><th>Jugador</th><th class="n">Sesiones</th><th class="n">Ganadas</th><th class="n">Cajas</th><th class="solo-ancho" style="text-align:center">Pierde, gana</th><th class="n">Balance</th></tr></thead>
+<tbody>${ps.map((x,i)=>`<tr><td>${i+1}</td><td><div class="quien">${repCara(x.p)}${alias(x)}</div></td><td class="n">${x.sessCount}</td><td class="n">${x.wins} <span class="s">(${x.winRate}%)</span></td><td class="n">${caj(x.cajasCompradas)}</td><td class="solo-ancho"><div class="eje"><span>${x.balance<0?`<u class="dn" style="width:${(-x.balance/max*100).toFixed(1)}%"></u>`:''}</span><span>${x.balance>0?`<u class="up" style="width:${(x.balance/max*100).toFixed(1)}%"></u>`:''}</span></div></td><td class="n ${cl(x.balance)}">${bal(x.balance)}</td></tr>`).join('')}</tbody></table></div>
+${premios.length?`<section class="junto"><h2>Los premios</h2><table class="t"><tbody>${premios.map(x=>`<tr><td>${x[0]}</td><td><b>${x[1]}</b></td><td class="n" style="white-space:normal">${x[2]}</td></tr>`).join('')}</tbody></table></section>`:''}
+<h2>Las noches del año</h2>
+<div class="desliza"><table class="t fina"><thead><tr><th>Fecha</th><th>Sesión</th><th class="n">Jugadores</th><th>Ganó más</th><th class="n">Pozo</th></tr></thead>
+<tbody>${sesiones.map(s=>{ const g=[...s.players].sort((a,b)=>(Number(b.monto)||0)-(Number(a.monto)||0))[0], hay=g&&Number(g.monto)>0, gp=g&&state.players.find(q=>q.id===g.id); return `<tr><td style="white-space:nowrap">${fechaLinda(s.fecha)}</td><td>${esc(s.descripcion||'')}</td><td class="n">${s.players.length}</td><td>${hay?`<b>${esc((gp&&gp.alias)||g.nombre)}</b>`:'—'}</td><td class="n">${plataS(s)(pozo(s))}</td></tr>`; }).join('')}</tbody></table></div>`);
+}
+
+function abrirManual(){
+  const tabla=(cab,filas)=>`<table class="t"><thead><tr>${cab.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${filas.map(f=>`<tr>${f.map((x,i)=>`<td>${i?x:`<b>${x}</b>`}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const lista=x=>`<ol>${x.map(y=>`<li>${y}</li>`).join('')}</ol>`, ojo=x=>`<p class="ojo">${x}</p>`;
+  const S=[
+  ['Primeros pasos',`<p>La app funciona en el navegador, sin instalar nada. Los datos se guardan en la nube y se comparten entre todos los dispositivos.</p>${lista(['En <b>Configuración</b>, escribí el nombre del club.','En <b>Jugadores</b>, cargá a los integrantes.','Antes de jugar, creá una <b>Nueva sesión</b> con su moneda y el valor de las fichas.','Durante la partida, registrá cada compra de fichas en <b>Compras</b>.','Al terminar, hacé el <b>Cierre de partida</b> de cada jugador.','Revisá el balance de fichas y mirá en <b>Inicio</b> quién le paga a quién.'])}`],
+  ['Moverse por la app',`<p>En la computadora, las nueve opciones están en la barra de arriba. En el celular, abajo tenés Inicio, Ranking, Sesiones y Jugadores; <b>Más</b> abre la lista completa.</p>`],
+  ['Inicio',`<p>Muestra la última partida: cada jugador en su lugar de la mesa, con lo que ganó o perdió, y los pagos pendientes. Tocá un pago para ver el recorrido de las fichas, o a un jugador para abrir su perfil.</p><p>Debajo están la tabla general y el calendario. Tocá un día marcado para ver esa sesión.</p>`],
+  ['Jugadores',`${lista(['Tocá <b>Nuevo jugador</b> y completá nombre, apellido y alias.','Si querés, sumá teléfono, foto y notas.','Tocá <b>Guardar jugador</b>.'])}<p>Al tocar una tarjeta se abre el perfil, con sesiones, porcentaje de ganadas, balance, compras, y mejor y peor noche.</p>`],
+  ['Sesiones',`<h3>Crear una sesión</h3>${lista(['Tocá <b>Nueva sesión</b> y completá fecha, descripción, lugar y duración.','Elegí la moneda: guaraní, dólar, euro, real o peso argentino.','Definí el valor de cada ficha y el de una caja.','Agregá a los jugadores y guardá.'])}${ojo('La moneda y los valores quedan fijos en esa sesión. Si después los cambiás en otra, las anteriores no se modifican.')}<h3>Qué hace cada botón</h3>${tabla(['Botón','Para qué sirve'],[['Ver','Abre el detalle, con resultados, balance de fichas y pagos'],['Editar','Cambia los datos de la sesión'],['WhatsApp','Prepara el resumen para enviar'],['PDF','Abre el reporte de la sesión'],['Borrar','Elimina la sesión y sus compras']])}`],
+  ['Compras',`${lista(['Tocá <b>Registrar compra</b> y elegí la sesión. La moneda y las fichas se cargan solas.','Elegí al jugador e ingresá cuántas fichas de cada color compró.','Revisá el total y guardá.'])}${ojo('El total queda fijo en el momento de la compra.')}`],
+  ['Cierre de partida',`${lista(['Abrí <b>Cierre de partida</b> desde Sesiones o Compras.','Elegí al jugador y la sesión.','Ingresá las fichas que le quedaron, por color.','Tocá <b>Calcular</b>. El resultado es el valor de esas fichas menos lo que compró.','Guardalo en la sesión.'])}<p>Para corregir un cierre, entrá en <b>Sesiones</b>, tocá <b>Ver</b> y después <b>Editar</b> al lado del jugador.</p>`],
+  ['Balance de fichas',`<p>Compara, color por color, las fichas compradas con las devueltas. Aparece solo al cerrar al último jugador, y también desde el detalle de la sesión.</p>${tabla(['Indicador','Qué significa'],[['OK','Todo cuadra'],['Faltan','Se devolvieron menos fichas de ese color'],['Sobran','Se devolvieron más fichas de ese color']])}${ojo('Funciona solo si hiciste el cierre contando fichas, no si cargaste los montos a mano.')}`],
+  ['Quién le paga a quién',`<p>La app arma los pagos para saldar la noche con pocas transferencias: quien más perdió le paga primero a quien más ganó, y así hasta que todos quedan a mano.</p><p>Los de la última partida están en Inicio. Para otra sesión, abrí el detalle y tocá <b>¿Quién paga?</b></p>${ojo('Si los resultados no suman cero, la app avisa por cuánto no cierran. Revisalos antes de pagar.')}`],
+  ['Ranking y Estadísticas',`<p>El ranking se puede ordenar por balance, porcentaje de sesiones ganadas o compras. Estadísticas suma los gráficos del club y una tabla con todos los números de cada jugador.</p>`],
+  ['Escala de manos',`${tabla(['Posición','Mano','Cómo se forma'],[['1','Royal Flush','A, K, Q, J y 10 del mismo palo'],['2','Escalera de color','Cinco seguidas del mismo palo'],['3','Póker','Cuatro cartas iguales'],['4','Full House','Un trío y un par'],['5','Color','Cinco del mismo palo'],['6','Escalera','Cinco seguidas de distintos palos'],['7','Trío','Tres cartas iguales'],['8','Doble par','Dos pares distintos'],['9','Par','Dos cartas iguales'],['10','Carta alta','Ninguna combinación']])}<p>En <b>Ranking del club</b> podés registrar cada Royal Flush, escalera de color y póker que salga en la mesa.</p>`],
+  ['Resumen del año',`<p>Reúne la tabla final, los premios y los datos del año elegido. Se puede compartir por WhatsApp o guardar en PDF.</p>`],
+  ['Reportes en PDF',`<p>Hay un reporte por sesión y otro por año. Cada uno se abre en una ventana nueva con dos opciones:</p>${tabla(['Opción','Cuándo usarla'],[['Guardar como PDF','Para compartirlo, con los colores del club'],['Imprimir en papel','Con fondo blanco, para gastar menos tinta']])}<p>En el reporte de la sesión, <b>Compró</b> es lo que gastó en fichas, <b>Devolvió</b> es el valor de las que entregó al final y <b>Resultado</b> es la diferencia.</p>`],
+  ['Mensajes de WhatsApp',`<p>Con <b>Convocar por WhatsApp</b> armás la invitación: fecha, hora, lugar y jugadores. Tenés tres formas de enviarla:</p>${tabla(['Opción','Qué hace'],[['Grupo','Copia el mensaje y abre el grupo'],['Individual','Abre el chat de cada jugador con el mensaje listo'],['Copiar','Copia el texto para pegarlo donde quieras']])}`],
+  ['Datos y respaldo',`<p>Al pie de la página se ve el estado de la conexión:</p>${tabla(['Aviso','Qué significa'],[['Nube sincronizada','Ves los datos más recientes'],['Guardado en nube','Tu último cambio ya está guardado'],['Hay cambios sin subir','Se cortó la conexión. Lo que cargaste quedó en este dispositivo y se sube al volver'],['Otro dispositivo guardó antes','Alguien guardó mientras cargabas. La app te pregunta qué datos conservar']])}<p>En <b>Configuración</b> podés exportar una copia de los datos, importarla o borrar todo.</p>${ojo('Exportá una copia cada tanto y guardala en privado: incluye fotos y teléfonos. <b>Resetear todo</b> no se puede deshacer.')}`]
+  ];
+  repAbrir('Manual del usuario',`
+<h1>Manual del usuario</h1>
+<p class="bajada">Todo lo que hace falta para llevar las partidas del club, desde la primera compra hasta el último pago.</p>
+<h2>Contenido</h2><ol class="indice">${S.map((x,i)=>`<li><a href="#s${i+1}">${x[0]}</a></li>`).join('')}</ol>
+${S.map((x,i)=>`<section class="sec" id="s${i+1}"><h2>${i+1}. ${x[0]}</h2>${x[1]}</section>`).join('')}`);
 }
 
 // ========== MANOS DE POKER ==========
@@ -4309,154 +4355,9 @@ function compartirAnioWA(){
   wasOpen(`Resumen del año ${year}`, msg, state.players);
 }
 
-function imprimirAnio(){
-  const year = document.getElementById('anio-year').value;
-  const d = calcAnioData(year);
-  if(!d){ showToast('Sin datos para este año'); return; }
-  const clubName = state.config.name || 'Poker Club';
-  const cajasFmt = n => n%1===0?n.toFixed(0):n.toFixed(1);
-
-  const rankRows = d.playerStats.map(({p,sessCount,wins,winRate,cajasCompradas,balance},i)=>{
-    const medals=['🥇','🥈','🥉'];
-    const col=balance>=0?'#16a34a':'#dc2626';
-    return `<tr>
-      <td style="padding:10px 12px;border-bottom:1px solid #f1f5f9;font-weight:600;">${medals[i]||`${i+1}.`} ${p.alias}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #f1f5f9;">${p.nombre} ${p.apellido}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #f1f5f9;text-align:center;">${sessCount}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #f1f5f9;text-align:center;">${wins}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #f1f5f9;text-align:center;">${winRate}%</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #f1f5f9;text-align:center;">${cajasCompradas>0?'📦 '+cajasFmt(cajasCompradas):'—'}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #f1f5f9;text-align:right;color:${col};font-weight:700;">${balance>=0?'+':''}${fmtSigned(balance)}</td>
-    </tr>`;
-  }).join('');
-
-  const awardRow = (emoji,title,name,value,sub) => `
-    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:1rem 1.25rem;flex:1;min-width:180px;">
-      <div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#94a3b8;margin-bottom:6px;">${emoji} ${title}</div>
-      <div style="font-size:16px;font-weight:700;color:#1e293b;margin-bottom:2px;">${name}</div>
-      <div style="font-size:18px;font-weight:800;color:#c9a84c;">${value}</div>
-      <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${sub}</div>
-    </div>`;
-
-  const html=`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
-  <title>${clubName} — Resumen del año ${year}</title>
-  <style>*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'Segoe UI',Arial,sans-serif;color:#1e293b;background:#fff;}
-  @page{margin:18mm 16mm;}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact;}.no-print{display:none;}}
-  .no-print{background:#1e293b;color:#fff;border:none;padding:10px 24px;border-radius:6px;font-size:14px;cursor:pointer;margin:12px;font-weight:600;}
-  table{width:100%;border-collapse:collapse;font-size:13px;}thead tr{background:#f8fafc;}
-  thead th{padding:10px 12px;text-align:left;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#64748b;border-bottom:2px solid #e2e8f0;}
-  </style></head><body>
-  <div style="text-align:right;"><button class="no-print" onclick="window.print()">🖨 Imprimir / PDF</button></div>
-  <div style="background:linear-gradient(135deg,#0f172a,#1a3a2a,#1e293b);color:#fff;padding:36px;text-align:center;">
-    <div style="font-size:11px;letter-spacing:4px;text-transform:uppercase;color:#c9a84c;margin-bottom:8px;">${clubName}</div>
-    <div style="font-size:52px;font-weight:900;letter-spacing:4px;line-height:1;">RESUMEN DEL AÑO</div>
-    <div style="font-size:36px;font-weight:700;color:#c9a84c;letter-spacing:6px;">${year}</div>
-    <div style="font-size:13px;color:#94a3b8;margin-top:8px;">${d.totalSesiones} sesiones · ${d.playerStats.length} jugadores activos · 📦 ${cajasFmt(d.totalCajas)} cajas</div>
-  </div>
-  <div style="padding:28px 36px;">
-    <div style="font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#c9a84c;margin-bottom:12px;padding-bottom:6px;border-bottom:1px solid #e2e8f0;">🎖️ PREMIOS DEL AÑO</div>
-    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:24px;">
-      ${d.campeon?awardRow('🏆','Campeón del Año',d.campeon.p.alias+' — '+d.campeon.p.nombre,'+'+fmt(d.campeon.balance),d.campeon.winRate+'% win rate · '+d.campeon.wins+' victorias'):''}
-      ${d.masVictorias?awardRow('🎯','Más Victorias',d.masVictorias.p.alias+' — '+d.masVictorias.p.nombre,d.masVictorias.wins+' victorias',d.masVictorias.winRate+'% win rate'):''}
-      ${d.reyAllin&&d.reyAllin.cajasCompradas>0?awardRow('📦','Mayor Financiador',d.reyAllin.p.alias+' — '+d.reyAllin.p.nombre,'📦 '+cajasFmt(d.reyAllin.cajasCompradas)+' cajas',fmt(d.reyAllin.montoCompras)):''}
-      ${d.mayorNoche.jugador&&d.mayorNoche.monto>0?awardRow('💰','Mayor Noche',d.mayorNoche.jugador,'+'+fmt(d.mayorNoche.monto),d.mayorNoche.sesion?d.mayorNoche.sesion.fecha:''):''}
-    </div>
-    <div style="font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#c9a84c;margin-bottom:12px;padding-bottom:6px;border-bottom:1px solid #e2e8f0;">🏅 RANKING FINAL ${year}</div>
-    <table><thead><tr><th>#</th><th>Jugador</th><th style="text-align:center">Sesiones</th><th style="text-align:center">Victorias</th><th style="text-align:center">Win Rate</th><th style="text-align:center">Cajas</th><th style="text-align:right">Balance</th></tr></thead>
-    <tbody>${rankRows}</tbody></table>
-    <div style="margin-top:28px;padding-top:14px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;">
-      <span>Generado por ${clubName} · Poker Club Manager</span>
-      <span>${new Date().toLocaleDateString('es-PY',{day:'2-digit',month:'2-digit',year:'numeric'})}</span>
-    </div>
-  </div></body></html>`;
-
-  const w=window.open('','_blank','width=960,height=720');
-  w.document.write(html); w.document.close();
-}
 
 // ========== MANUAL DEL USUARIO ==========
-function abrirManual(){
-  const clubName = state.config.name || 'Poker Club';
-  const w = window.open('','_blank','width=960,height=800');
-  w.document.open();
-  w.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">');
-  w.document.write('<title>Manual - ' + clubName + '</title>');
-  w.document.write('<style>');
-  w.document.write('*{box-sizing:border-box;margin:0;padding:0;}body{font-family:Segoe UI,Arial,sans-serif;color:#1e293b;background:#fff;font-size:14px;line-height:1.7;}');
-  w.document.write('@page{margin:20mm 18mm;}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact;}.no-print{display:none;}}');
-  w.document.write('.no-print{position:fixed;top:12px;right:12px;background:#1e293b;color:#fff;border:none;padding:10px 20px;border-radius:8px;font-size:14px;cursor:pointer;font-weight:600;z-index:99;}');
-  w.document.write('.cover{background:linear-gradient(135deg,#0f172a,#1a3a2a,#1e293b);color:#fff;padding:60px 48px;page-break-after:always;}');
-  w.document.write('.toc{padding:40px 48px;page-break-after:always;}.toc h2{font-size:12px;letter-spacing:3px;text-transform:uppercase;color:#94a3b8;margin-bottom:16px;}');
-  w.document.write('.toc-item{display:flex;gap:8px;padding:6px 0;border-bottom:1px dotted #e2e8f0;font-size:14px;}.toc-num{color:#c9a84c;font-weight:700;min-width:28px;}');
-  w.document.write('.sec{padding:32px 48px;page-break-inside:avoid;}.sec+.sec{border-top:1px solid #f1f5f9;}');
-  w.document.write('.s-hdr{display:flex;align-items:center;gap:10px;margin-bottom:14px;}');
-  w.document.write('.s-n{width:32px;height:32px;border-radius:50%;background:#0f172a;color:#c9a84c;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0;}');
-  w.document.write('.s-t{font-size:20px;font-weight:800;color:#0f172a;}');
-  w.document.write('p{margin-bottom:10px;color:#334155;}h3{font-size:14px;font-weight:700;color:#0f172a;margin:16px 0 6px;padding-left:10px;border-left:3px solid #c9a84c;}');
-  w.document.write('ul,ol{margin:6px 0 12px 18px;}li{margin-bottom:4px;color:#334155;}');
-  w.document.write('.tip{background:#f0fdf4;border-left:4px solid #22c55e;padding:8px 12px;margin:10px 0;font-size:13px;color:#15803d;}');
-  w.document.write('.warn{background:#fefce8;border-left:4px solid #eab308;padding:8px 12px;margin:10px 0;font-size:13px;color:#854d0e;}');
-  w.document.write('.info{background:#eff6ff;border-left:4px solid #3b82f6;padding:8px 12px;margin:10px 0;font-size:13px;color:#1d4ed8;}');
-  w.document.write('table{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0;}');
-  w.document.write('th{background:#f8fafc;padding:7px 10px;text-align:left;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#64748b;border-bottom:2px solid #e2e8f0;}');
-  w.document.write('td{padding:7px 10px;border-bottom:1px solid #f1f5f9;vertical-align:top;}');
-  w.document.write('.ft{padding:18px 48px;border-top:2px solid #e2e8f0;display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-top:20px;}');
-  w.document.write('</style></head><body>');
-  w.document.write('<button class="no-print" onclick="window.print()">Guardar como PDF</button>');
 
-  var sections = [['1','Primeros pasos'],['2','Dashboard'],['3','Jugadores'],['4','Sesiones'],['5','Compras'],['6','Cierre de Partida'],['7','Balance de Fichas'],['8','Reportes PDF y WhatsApp'],['9','Quien paga a quien'],['10','Ranking'],['11','Estadisticas'],['12','Escala de Manos'],['13','Resumen del anio'],['14','WhatsApp Convocatoria'],['15','Configuracion'],['16','Datos y respaldo']];
-
-  w.document.write('<div class="cover"><div style="font-size:11px;letter-spacing:4px;text-transform:uppercase;color:#c9a84c;margin-bottom:10px;">&#9824; ' + clubName + '</div>');
-  w.document.write('<div style="font-size:38px;font-weight:900;color:#fff;line-height:1.1;">Manual del Usuario</div>');
-  w.document.write('<div style="font-size:16px;color:#94a3b8;margin-top:6px;">Poker Club Manager</div>');
-  w.document.write('<div style="width:50px;height:3px;background:#c9a84c;margin:18px 0;"></div>');
-  w.document.write('<div style="font-size:13px;color:#94a3b8;">Guia completa: jugadores, sesiones, compras, cierres, balance de fichas y reportes.</div>');
-  w.document.write('<div style="margin-top:48px;font-size:12px;color:#475569;">Version 3.3 - ' + new Date().toLocaleDateString('es-PY',{month:'long',year:'numeric'}) + '</div></div>');
-
-  w.document.write('<div class="toc"><h2>Contenido</h2>');
-  for(var i=0;i<sections.length;i++){
-    w.document.write('<div class="toc-item"><span class="toc-num">'+sections[i][0]+'.</span><span>'+sections[i][1]+'</span></div>');
-  }
-  w.document.write('</div>');
-
-  function sec(n,t,body){ w.document.write('<div class="sec"><div class="s-hdr"><div class="s-n">'+n+'</div><div class="s-t">'+t+'</div></div>'+body+'</div>'); }
-
-  sec('1','Primeros pasos','<p>Funciona en el navegador sin instalacion. Los datos se guardan en la nube (Supabase) y se sincronizan en tiempo real entre todos los dispositivos.</p><h3>Flujo recomendado</h3><ol><li>Configuracion - nombre del club</li><li>Jugadores - registrar integrantes</li><li>Al jugar - crear Sesion con moneda y valor de fichas</li><li>Durante el juego - registrar Compras por jugador</li><li>Al terminar - Cierre de Partida por cada jugador</li><li>Verificar Balance de fichas</li></ol><div class="tip">Recomendamos Chrome o Edge.</div>');
-
-  sec('2','Dashboard','<p>Resumen del club: sesiones, jugadores, compras, grafico de ganancias, calendario y Top 5. Clic en un dia del calendario filtra la pantalla Sesiones.</p>');
-
-  sec('3','Jugadores','<ol><li>+ Nuevo Jugador - Nombre, Apellido, Alias (obligatorios)</li><li>Telefono, foto, notas (opcionales)</li><li>Guardar Jugador</li></ol><p>Clic en una tarjeta muestra el perfil completo con: stats (sesiones, win rate, balance, compras), mejor y peor noche, historial de sesiones y compras recientes.</p>');
-
-  sec('4','Sesiones','<p>Cada sesion tiene su propia moneda y valores de fichas.</p><h3>Crear</h3><ol><li>+ Nueva Sesion - fecha, descripcion, lugar, duracion</li><li>Seleccionar moneda (Gs, $, EUR, R$, $AR)</li><li>Definir valor de cada ficha en esa moneda</li><li>Definir valor de 1 caja (independiente de la ficha gris)</li><li>Agregar jugadores - Guardar Sesion</li></ol><div class="info">Moneda y valores quedan fijos en la sesion para siempre.</div><h3>Acciones</h3><table><tr><th>Boton</th><th>Accion</th></tr><tr><td>Ver</td><td>Detalle con resultados, balance de fichas y boton editar cierre por jugador</td></tr><tr><td>Editar</td><td>Modificar datos de la sesion</td></tr><tr><td>WA</td><td>Resumen por WhatsApp en la moneda de la sesion</td></tr><tr><td>PDF</td><td>Reporte PDF ejecutivo</td></tr><tr><td>Eliminar</td><td>Eliminar sesion</td></tr></table>');
-
-  sec('5','Compras','<ol><li>+ Registrar Compra - seleccionar sesion (carga fichas y moneda automaticamente)</li><li>Seleccionar jugador - ingresar fichas por color</li><li>Total calculado en la moneda de la sesion - Guardar</li></ol><div class="tip">El total se guarda fijo al momento de la compra. Cambios futuros en los valores no afectan registros anteriores.</div>');
-
-  sec('6','Cierre de Partida','<h3>Hacer un cierre</h3><ol><li>Cierre de Partida (desde Sesiones o Compras)</li><li>Seleccionar jugador y sesion</li><li>Ingresar fichas en mano al terminar - por color</li><li>Calcular - resultado = valor fichas finales menos compras pagadas</li><li>Guardar en sesion</li></ol><div class="warn">Al guardar el cierre del ultimo jugador aparece automaticamente el Balance de Fichas.</div><h3>Editar un cierre</h3><ol><li>Sesiones - Ver - boton editar al lado del jugador</li><li>Modificar fichas - Calcular - Guardar</li></ol>');
-
-  sec('7','Balance de Fichas','<p>Controla que las fichas compradas y devueltas cuadren exactamente, color por color.</p><ul><li>Compradas = suma de todas las compras de la sesion por color</li><li>Devueltas = suma de los cierres de todos los jugadores por color</li></ul><table><tr><th>Indicador</th><th>Significado</th></tr><tr><td>OK</td><td>Todo cuadra - conteo correcto</td></tr><tr><td>Faltan N</td><td>Se devolvieron menos fichas de ese color</td></tr><tr><td>Sobran N</td><td>Se devolvieron mas fichas de ese color</td></tr></table><p>Aparece automaticamente al cerrar el ultimo jugador, y manualmente desde Sesiones - Ver - boton Balance fichas.</p><div class="info">Solo funciona con Cierre de Partida con conteo de fichas, no con montos manuales.</div>');
-
-  sec('8','Reportes PDF y WhatsApp','<p>Desde Sesiones - boton PDF o WA. Montos en la moneda de la sesion, sin abreviaturas.</p><h3>Columnas del reporte de sesion</h3><table><tr><th>Columna</th><th>Descripcion</th></tr><tr><td>Jugador</td><td>Nombre con medalla para los 3 primeros</td></tr><tr><td>Compras</td><td>Total gastado en fichas</td></tr><tr><td>Devuelto</td><td>Valor de las fichas devueltas al terminar (Compras + Resultado)</td></tr><tr><td>Resultado</td><td>Ganancia o perdida neta</td></tr></table>');
-
-  sec('9','Quien paga a quien','<p>Calcula automaticamente cuanto debe pagar cada perdedor y a quien, minimizando la cantidad de transferencias necesarias.</p><h3>Como usarlo</h3><ol><li>Sesiones - Ver - en cualquier sesion con resultados cargados</li><li>Clic en el boton verde <strong>Quien paga?</strong> en el encabezado del detalle</li><li>Aparece la lista de transferencias ordenadas</li></ol><h3>Ejemplo</h3><table><tr><th>Paga</th><th>Recibe</th><th>Monto</th></tr><tr><td>Hernan</td><td>Norman</td><td>Gs 13.000</td></tr><tr><td>Gustavo</td><td>Norman</td><td>Gs 5.000</td></tr><tr><td>Gustavo</td><td>Natita</td><td>Gs 5.000</td></tr></table><div class="tip">El algoritmo minimiza transferencias: cada perdedor paga al mayor ganador hasta cubrirlo, luego pasa al siguiente.</div><div class="info">El boton aparece solo cuando hay resultados positivos y negativos en la sesion.</div>');
-
-  sec('10','Ranking','<table><tr><th>Pestania</th><th>Criterio</th></tr><tr><td>Balance</td><td>Mayor ganancia total acumulada</td></tr><tr><td>Win Rate</td><td>Mayor porcentaje de sesiones ganadas</td></tr><tr><td>Compras</td><td>Mayor gasto en fichas (cajas y monto)</td></tr></table>');
-
-  sec('11','Estadisticas','<p>Graficos de distribucion de ganancias y compras por tipo de ficha.</p><h3>Tabla Estadisticas por jugador</h3><table><tr><th>Columna</th><th>Descripcion</th></tr><tr><td>Jugador</td><td>Alias del jugador</td></tr><tr><td>Sesiones</td><td>Total de partidas jugadas</td></tr><tr><td>Compras</td><td>Cantidad de compras y monto total</td></tr><tr><td>Cajas compradas</td><td>Equivalente en cajas del monto gastado</td></tr><tr><td>Win Rate</td><td>Porcentaje de sesiones ganadas</td></tr><tr><td>Mejor noche</td><td>Ganancia mas alta en una sola sesion</td></tr><tr><td>Peor noche</td><td>Perdida mas grande en una sola sesion</td></tr><tr><td>Balance</td><td>Ganancia o perdida total acumulada</td></tr></table>');
-
-  sec('12','Escala de Manos','<table><tr><th>Pos.</th><th>Mano</th><th>Descripcion</th></tr><tr><td>1</td><td>Royal Flush</td><td>A K Q J 10 mismo palo</td></tr><tr><td>2</td><td>Escalera de Color</td><td>5 consecutivas mismo palo</td></tr><tr><td>3</td><td>Poker</td><td>Cuatro cartas iguales</td></tr><tr><td>4</td><td>Full House</td><td>Trio + par</td></tr><tr><td>5</td><td>Color</td><td>5 del mismo palo</td></tr><tr><td>6</td><td>Escalera</td><td>5 consecutivas distintos palos</td></tr><tr><td>7</td><td>Trio</td><td>Tres cartas iguales</td></tr><tr><td>8</td><td>Doble Par</td><td>Dos pares distintos</td></tr><tr><td>9</td><td>Par</td><td>Dos cartas iguales</td></tr><tr><td>10</td><td>Carta Alta</td><td>Sin combinacion</td></tr></table>');
-
-  sec('13','Resumen del anio','<p>Reporte anual automatico con premios y ranking. Exportar por WhatsApp o PDF.</p><table><tr><th>Premio</th><th>Criterio</th></tr><tr><td>Campeon</td><td>Mayor balance acumulado</td></tr><tr><td>Mas victorias</td><td>Mayor sesiones ganadas</td></tr><tr><td>Mayor Financiador</td><td>Mayor gasto en fichas</td></tr><tr><td>Mejor noche</td><td>Ganancia mas alta en una sesion</td></tr><tr><td>Peor noche</td><td>Perdida mas grande en una sesion</td></tr></table>');
-
-  sec('14','WhatsApp - Convocatoria','<p>Desde Sesiones - Convocar por WhatsApp. Completar fecha, hora, lugar y seleccionar jugadores.</p><table><tr><th>Tab</th><th>Descripcion</th></tr><tr><td>Grupo</td><td>Enlace del grupo - mensaje se copia automaticamente</td></tr><tr><td>Individual</td><td>Boton por jugador - abre chat con mensaje pre-cargado</td></tr><tr><td>Copiar</td><td>Copia al portapapeles</td></tr></table>');
-
-  sec('15','Configuracion','<p>Nombre del club (aparece en PDF, WA y resumen anual).</p><div class="info">La moneda y los valores de fichas se definen al crear cada sesion, no globalmente.</div>');
-
-  sec('16','Datos y respaldo','<p>Los datos se guardan en la nube (Supabase) y se sincronizan automaticamente entre dispositivos.</p><div class="tip">El indicador de estado en la barra lateral muestra: verde = sincronizado, amarillo = guardando, rojo = error de conexion.</div><h3>Exportar / Importar / Resetear</h3><p>Configuracion - Exportar (JSON) | Importar (JSON) | Resetear todo (irreversible).</p><div class="warn">Exporta un backup regularmente como respaldo adicional.</div>');
-
-  w.document.write('<div class="ft"><span>Manual - ' + clubName + ' - La Catedral del Poker v1.0</span><span>' + new Date().toLocaleDateString('es-PY',{day:'2-digit',month:'2-digit',year:'numeric'}) + '</span></div>');
-  w.document.write('</body></html>');
-  w.document.close();
-}
 load();
 // Update footer club name
 function updateFooter(){
